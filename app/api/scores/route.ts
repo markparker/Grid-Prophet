@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { getSession } from "@/lib/session"
+import { parseSeason } from "@/lib/seasons"
 
 export async function GET(request: NextRequest) {
   const session = await getSession()
@@ -10,6 +11,7 @@ export async function GET(request: NextRequest) {
 
   const { searchParams } = new URL(request.url)
   const raceId = searchParams.get("raceId")
+  const season = parseSeason(searchParams.get("season"))
 
   const supabase = await createClient()
 
@@ -20,13 +22,15 @@ export async function GET(request: NextRequest) {
     .eq("group_id", session.groupId)
 
   if (!players) {
-    return NextResponse.json({ leaderboard: [] })
+    return NextResponse.json({ leaderboard: [], season })
   }
 
-  // Get scores
+  // Get scores for the selected season (or specific race)
   let query = supabase.from("player_scores").select("*")
   if (raceId) {
     query = query.eq("race_id", raceId)
+  } else {
+    query = query.eq("season", season)
   }
 
   const { data: scores } = await query
@@ -45,6 +49,9 @@ export async function GET(request: NextRequest) {
     const wdcPoints = playerRaceScores
       .filter((s) => s.score_type === "wdc")
       .reduce((sum, s) => sum + s.points, 0)
+    const wccPoints = playerRaceScores
+      .filter((s) => s.score_type === "wcc")
+      .reduce((sum, s) => sum + s.points, 0)
 
     return {
       playerId: player.id,
@@ -52,12 +59,13 @@ export async function GET(request: NextRequest) {
       racePoints,
       polePoints,
       wdcPoints,
-      totalPoints: racePoints + polePoints + wdcPoints,
+      wccPoints,
+      totalPoints: racePoints + polePoints + wdcPoints + wccPoints,
       scores: playerRaceScores,
     }
   })
 
   playerScores.sort((a, b) => b.totalPoints - a.totalPoints)
 
-  return NextResponse.json({ leaderboard: playerScores })
+  return NextResponse.json({ leaderboard: playerScores, season })
 }

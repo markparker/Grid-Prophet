@@ -75,6 +75,7 @@ interface OpenF1DriverRow {
   first_name?: string
   last_name?: string
   team_name?: string
+  headshot_url?: string | null
 }
 
 /** A driver as OpenF1 described them for one session. */
@@ -84,6 +85,7 @@ export interface F1SessionDriver {
   firstName: string | null
   lastName: string | null
   teamName: string | null
+  headshotUrl: string | null
 }
 
 async function fetchJson(
@@ -289,6 +291,7 @@ export async function fetchSessionDrivers(
       firstName: d.first_name?.trim() || null,
       lastName: d.last_name?.trim() || null,
       teamName: d.team_name?.trim() || null,
+      headshotUrl: d.headshot_url?.trim() || null,
     })
   }
 

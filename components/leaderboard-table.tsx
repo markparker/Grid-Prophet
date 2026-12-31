@@ -12,6 +12,7 @@ interface LeaderboardEntry {
   racePoints: number
   polePoints: number
   wdcPoints: number
+  wccPoints?: number
   totalPoints: number
   raceBreakdown: Array<{
     raceId: string
@@ -59,6 +60,7 @@ export function LeaderboardTable({ leaderboard, completedRaces }: Props) {
               <span className="w-14 text-right hidden sm:block">Race</span>
               <span className="w-14 text-right hidden sm:block">Pole</span>
               <span className="w-14 text-right hidden sm:block">WDC</span>
+              <span className="w-14 text-right hidden sm:block">WCC</span>
               <span className="w-16 text-right font-bold">Total</span>
               <span className="w-6" />
             </div>
@@ -108,6 +110,9 @@ export function LeaderboardTable({ leaderboard, completedRaces }: Props) {
                     </span>
                     <span className="w-14 text-right font-mono text-xs hidden sm:block">
                       {player.wdcPoints}
+                    </span>
+                    <span className="w-14 text-right font-mono text-xs hidden sm:block">
+                      {player.wccPoints ?? 0}
                     </span>
                     <span className="w-16 text-right font-mono text-sm font-bold text-primary">
                       {player.totalPoints}

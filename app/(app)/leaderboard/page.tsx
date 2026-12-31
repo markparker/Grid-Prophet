@@ -4,14 +4,23 @@ import { redirect } from "next/navigation"
 import { LeaderboardTable } from "@/components/leaderboard-table"
 import { PointsChart } from "@/components/points-chart"
 import { RaceLeaderboard } from "@/components/race-leaderboard"
+import { SeasonSelector } from "@/components/season-selector"
+import { HistoricalBanner } from "@/components/historical-banner"
+import { parseSeason } from "@/lib/seasons"
 
-export default async function LeaderboardPage() {
+export default async function LeaderboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ season?: string }>
+}) {
   const session = await getSession()
   if (!session) redirect("/")
 
+  const params = await searchParams
+  const season = parseSeason(params.season)
   const supabase = await createClient()
 
-  // Fetch all data in parallel
+  // Fetch all season-scoped data in parallel
   const [{ data: players }, { data: scores }, { data: races }] = await Promise.all([
     supabase
       .from("players")
@@ -19,11 +28,13 @@ export default async function LeaderboardPage() {
       .eq("group_id", session.groupId),
     supabase
       .from("player_scores")
-      .select("player_id, race_id, score_type, points"),
+      .select("player_id, race_id, score_type, points")
+      .eq("season", season),
     supabase
       .from("races")
-      .select("id, round, race_name, country, results_fetched")
-      .order("round"),
+      .select("id, round, race_name, country, results_fetched, race_date")
+      .eq("season", season)
+      .order("race_date", { ascending: true }),
   ])
 
   const completedRaces = (races || []).filter((r) => r.results_fetched)
@@ -41,6 +52,9 @@ export default async function LeaderboardPage() {
       .reduce((sum, s) => sum + (s.points || 0), 0)
     const wdcPoints = playerScores
       .filter((s) => s.score_type === "wdc")
+      .reduce((sum, s) => sum + (s.points || 0), 0)
+    const wccPoints = playerScores
+      .filter((s) => s.score_type === "wcc")
       .reduce((sum, s) => sum + (s.points || 0), 0)
 
     // Per-race breakdown
@@ -80,7 +94,8 @@ export default async function LeaderboardPage() {
       racePoints,
       polePoints,
       wdcPoints,
-      totalPoints: racePoints + polePoints + wdcPoints,
+      wccPoints,
+      totalPoints: racePoints + polePoints + wdcPoints + wccPoints,
       raceBreakdown,
       progression,
     }
@@ -90,15 +105,26 @@ export default async function LeaderboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Leaderboard</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Full standings for your league.{" "}
-          {completedRaces.length > 0
-            ? `Scored through ${completedRaces.length} race(s).`
-            : "No races scored yet."}
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {season} Leaderboard
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Full standings for {session.groupName}.{" "}
+            {completedRaces.length > 0
+              ? `Scored through ${completedRaces.length} race(s).`
+              : `No ${season} races scored yet.`}
+          </p>
+        </div>
+        <SeasonSelector currentSeason={season} />
       </div>
+
+      <HistoricalBanner
+        season={season}
+        returnPath="/leaderboard"
+        leagueName={session.groupName}
+      />
 
       {completedRaces.length > 0 && leaderboard.some((p) => p.progression.length > 0) && (
         <PointsChart leaderboard={leaderboard} />

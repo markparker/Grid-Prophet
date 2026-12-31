@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Flag, ArrowRight, Check, X } from "lucide-react"
 import Link from "next/link"
+import { ACTIVE_SEASON, withSeasonHref, type Season } from "@/lib/seasons"
 
 interface LastRaceScore {
   points: number
@@ -22,9 +23,10 @@ interface Race {
 interface Props {
   lastRace: Race
   myLastRaceScores: LastRaceScore | null
+  season?: Season
 }
 
-export function DashboardLastRace({ lastRace, myLastRaceScores }: Props) {
+export function DashboardLastRace({ lastRace, myLastRaceScores, season = ACTIVE_SEASON }: Props) {
   const breakdown = myLastRaceScores?.breakdown
 
   return (
@@ -81,7 +83,7 @@ export function DashboardLastRace({ lastRace, myLastRaceScores }: Props) {
           </p>
         )}
 
-        <Link href={`/races/${lastRace.round}`}>
+        <Link href={withSeasonHref(`/races/${lastRace.round}`, season)}>
           <Button variant="ghost" size="sm" className="w-full gap-1 text-xs">
             View Race Details
             <ArrowRight className="h-3 w-3" />

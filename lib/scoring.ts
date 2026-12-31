@@ -21,6 +21,28 @@ export interface ScoreBreakdown {
   }>
 }
 
+export interface WccPositionPrediction {
+  team_id: string
+  predicted_position: number
+}
+
+export interface ActualTeamStanding {
+  team_id: string
+  position: number
+}
+
+export interface WccScoreBreakdown {
+  exact: number
+  total: number
+  details: Array<{
+    team_id: string
+    predicted: number
+    actual: number | null
+    points: number
+    type: "exact" | "miss"
+  }>
+}
+
 function scorePositions(
   predictions: PositionPrediction[],
   actuals: ActualResult[],
@@ -84,4 +106,45 @@ export function scoreWdcPrediction(
   actualStandings: ActualResult[]
 ): ScoreBreakdown {
   return scorePositions(predictions, actualStandings, false)
+}
+
+/**
+ * Constructors' Championship (WCC) scoring:
+ * Exact position match only -> +5 pts per team (max 55 pts across 11 teams).
+ */
+export function scoreWccPrediction(
+  predictions: WccPositionPrediction[],
+  actualStandings: ActualTeamStanding[]
+): WccScoreBreakdown {
+  const resultMap = new Map<string, number>()
+  actualStandings.forEach((r) => resultMap.set(r.team_id, r.position))
+
+  let exact = 0
+  let total = 0
+  const details: WccScoreBreakdown["details"] = []
+
+  for (const pred of predictions) {
+    const actual = resultMap.get(pred.team_id)
+    if (actual !== undefined && actual === pred.predicted_position) {
+      exact++
+      total += 5
+      details.push({
+        team_id: pred.team_id,
+        predicted: pred.predicted_position,
+        actual,
+        points: 5,
+        type: "exact",
+      })
+    } else {
+      details.push({
+        team_id: pred.team_id,
+        predicted: pred.predicted_position,
+        actual: actual ?? null,
+        points: 0,
+        type: "miss",
+      })
+    }
+  }
+
+  return { exact, total, details }
 }

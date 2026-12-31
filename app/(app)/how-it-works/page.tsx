@@ -41,7 +41,7 @@ const steps = [
     number: "04",
     title: "Track the leaderboard",
     description:
-      "Your league leaderboard updates after every race. See how you stack up across all 24 races of the 2026 season, with a points progression chart showing how the standings evolved race by race.",
+      "Your league leaderboard updates after every race. Track all 24 races of the 2027 season with a points progression chart — or use the season dropdown anytime to browse the 2026 archive.",
     icon: BarChart3,
   },
 ]
@@ -96,11 +96,19 @@ const bonusScoring = [
   },
   {
     title: "WDC prediction",
-    description: "Pre-season world championship prediction — scored at season end using the same exact/close system across all 22 drivers.",
+    description: "Pre-season World Drivers' Championship — scored at season end (+3 exact, +1 off by 1) across all 22 drivers.",
     points: "Up to 66",
     icon: Medal,
     color: "text-f1-green",
     bg: "bg-f1-green/10",
+  },
+  {
+    title: "WCC prediction",
+    description: "Pre-season World Constructors' Championship — +5 points for every team predicted in its exact final position across all 11 teams.",
+    points: "Up to 55",
+    icon: Trophy,
+    color: "text-primary",
+    bg: "bg-primary/10",
   },
 ]
 
@@ -113,9 +121,9 @@ const lockRules = [
   },
   {
     icon: Clock,
-    title: "WDC predictions lock at the first race",
+    title: "WDC & WCC predictions lock at Round 1",
     description:
-      "Your pre-season World Drivers Championship prediction must be submitted before Australian GP qualifying begins on 7 March 2026. Once locked, it is read-only for the rest of the season.",
+      "Your pre-season World Drivers' and Constructors' Championship predictions must be submitted before Bahrain GP qualifying begins on 13 March 2027. Once locked, they are read-only for the rest of the season.",
   },
   {
     icon: CheckCircle,
@@ -145,9 +153,9 @@ export default function HowItWorksPage() {
         </div>
         <h1 className="text-3xl font-bold tracking-tight text-balance">How Grid Prophet Works</h1>
         <p className="max-w-2xl text-muted-foreground leading-relaxed">
-          Grid Prophet is a prediction league for the 2026 Formula 1 season. Compete with your
-          friends by predicting race results, pole positions, and the World Drivers Championship.
-          Here is everything you need to know.
+          Grid Prophet is a prediction league for the 2027 Formula 1 season (with full 2026
+          historical archive). Compete with your friends by predicting race results, pole
+          positions, and both the Drivers&apos; and Constructors&apos; Championships.
         </p>
       </div>
 
@@ -217,7 +225,7 @@ export default function HowItWorksPage() {
             across the full season.
           </p>
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {bonusScoring.map((item) => {
             const Icon = item.icon
             return (
@@ -272,6 +280,11 @@ export default function HowItWorksPage() {
                   <td className="px-5 py-3 text-right text-muted-foreground">—</td>
                   <td className="px-5 py-3 text-right text-muted-foreground">Up to 66 pts</td>
                 </tr>
+                <tr>
+                  <td className="px-5 py-3 font-medium text-muted-foreground">WCC prediction (season end, +5 exact)</td>
+                  <td className="px-5 py-3 text-right text-muted-foreground">—</td>
+                  <td className="px-5 py-3 text-right text-muted-foreground">Up to 55 pts</td>
+                </tr>
               </tbody>
             </table>
           </CardContent>
@@ -315,7 +328,7 @@ export default function HowItWorksPage() {
             "Pole position is worth 5 points — a correct pole guess alone can swing a leaderboard race.",
             "Getting P1 exactly right is the highest-value single prediction at 3 points from finishing order.",
             "Off-by-one predictions (1 point) add up fast — a near-perfect top 10 still scores 10 points.",
-            "Submit your WDC prediction early — it locks before the first Australian GP qualifying session.",
+            "Submit your WDC and WCC predictions early — both lock before Bahrain GP qualifying on March 13, 2027.",
             "Check recent form and practice pace before submitting your race top 10.",
           ].map((tip, i) => (
             <li key={i} className="flex items-start gap-2">

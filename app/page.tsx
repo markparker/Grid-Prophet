@@ -47,7 +47,7 @@ export default async function LandingPage() {
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
                 </span>
                 <span className="text-xs font-mono font-medium tracking-wider text-primary">
-                  2026 SEASON LIVE
+                  2027 SEASON OPEN
                 </span>
               </div>
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-balance mb-6">
@@ -63,7 +63,7 @@ export default async function LandingPage() {
               <div className="flex flex-wrap gap-3 justify-center lg:justify-start mb-8">
                 <div className="flex items-center gap-2 rounded-full bg-card border border-border px-4 py-2">
                   <Trophy className="h-4 w-4 text-primary" />
-                  <span className="text-sm font-medium">WDC Predictions</span>
+                  <span className="text-sm font-medium">WDC &amp; WCC Predictions</span>
                 </div>
                 <div className="flex items-center gap-2 rounded-full bg-card border border-border px-4 py-2">
                   <TrendingUp className="h-4 w-4 text-chart-2" />
@@ -387,7 +387,7 @@ export default async function LandingPage() {
             <span className="text-sm">Grid Prophet</span>
           </div>
           <p className="text-xs text-muted-foreground">
-            2026 Season. Not affiliated with Formula 1.
+            2027 Season. Not affiliated with Formula 1.
           </p>
         </div>
       </footer>
