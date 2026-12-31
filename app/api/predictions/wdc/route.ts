@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { getSession } from "@/lib/session"
-
-const WDC_LOCK_DATE = "2026-03-07T05:00:00Z" // Australian GP qualifying
+import { ACTIVE_SEASON, SEASON_CONFIG, parseSeason } from "@/lib/seasons"
 
 export async function POST(request: NextRequest) {
   const session = await getSession()
@@ -10,30 +9,57 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Not logged in" }, { status: 401 })
   }
 
-  if (new Date() >= new Date(WDC_LOCK_DATE)) {
+  const body = await request.json()
+  const { positions, season: rawSeason } = body
+  const season = parseSeason(rawSeason ? String(rawSeason) : String(ACTIVE_SEASON))
+  const seasonMeta = SEASON_CONFIG[season]
+
+  if (seasonMeta.isHistorical || new Date() >= new Date(seasonMeta.championshipLockDate)) {
     return NextResponse.json(
-      { error: "WDC predictions are locked. The 2026 season has begun." },
+      { error: `WDC predictions are locked for the ${season} season.` },
       { status: 403 }
     )
   }
 
-  const body = await request.json()
-  const { positions } = body
+  const supabase = await createClient()
 
-  if (!positions || !Array.isArray(positions) || positions.length !== 22) {
-    return NextResponse.json({ error: "Must predict all 22 drivers" }, { status: 400 })
+  const { data: seasonDrivers } = await supabase
+    .from("drivers")
+    .select("id")
+    .contains("seasons", [season])
+
+  const expectedCount = seasonDrivers?.length || 22
+  const validIds = new Set((seasonDrivers || []).map((d) => d.id))
+
+  if (!positions || !Array.isArray(positions) || positions.length !== expectedCount) {
+    return NextResponse.json(
+      { error: `Must predict all ${expectedCount} drivers` },
+      { status: 400 }
+    )
   }
 
-  const supabase = await createClient()
+  const seenDrivers = new Set<string>()
+  const seenPositions = new Set<number>()
+  for (const p of positions as Array<{ driver_id: string; position: number }>) {
+    if (!validIds.has(p.driver_id) || seenDrivers.has(p.driver_id)) {
+      return NextResponse.json({ error: "Invalid or duplicate driver in prediction" }, { status: 400 })
+    }
+    if (p.position < 1 || p.position > expectedCount || seenPositions.has(p.position)) {
+      return NextResponse.json({ error: "Invalid or duplicate position in prediction" }, { status: 400 })
+    }
+    seenDrivers.add(p.driver_id)
+    seenPositions.add(p.position)
+  }
 
   const { data: prediction, error: predError } = await supabase
     .from("wdc_predictions")
     .upsert(
       {
         player_id: session.playerId,
+        season,
         updated_at: new Date().toISOString(),
       },
-      { onConflict: "player_id" }
+      { onConflict: "player_id,season" }
     )
     .select()
     .single()
@@ -47,8 +73,8 @@ export async function POST(request: NextRequest) {
     .delete()
     .eq("prediction_id", prediction.id)
 
-  const positionRows = positions.map(
-    (p: { driver_id: string; position: number }) => ({
+  const positionRows = (positions as Array<{ driver_id: string; position: number }>).map(
+    (p) => ({
       prediction_id: prediction.id,
       driver_id: p.driver_id,
       predicted_position: p.position,
@@ -66,19 +92,22 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({ success: true, prediction })
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const session = await getSession()
   if (!session) {
     return NextResponse.json({ error: "Not logged in" }, { status: 401 })
   }
 
+  const { searchParams } = new URL(request.url)
+  const season = parseSeason(searchParams.get("season"))
   const supabase = await createClient()
 
   const { data: prediction } = await supabase
     .from("wdc_predictions")
     .select("*, wdc_prediction_positions(*)")
     .eq("player_id", session.playerId)
-    .single()
+    .eq("season", season)
+    .maybeSingle()
 
-  return NextResponse.json({ prediction })
+  return NextResponse.json({ prediction, season })
 }

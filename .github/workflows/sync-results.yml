@@ -14,17 +14,15 @@ name: Sync race results
 
 on:
   schedule:
-    # Daily safety net. Catches anything the post-race run missed and applies
+    # Daily safety net. Catches anything a post-race run missed and applies
     # schedule repairs (dates, qualifying times) ahead of the next weekend.
     # Offset from the hour because scheduled jobs bunch up on :00.
     - cron: "17 6 * * *"
 
-    # Four hours after each remaining 2026 race ends. These are one-shot dates
-    # and will need regenerating for 2027 — the daily run above is what keeps
-    # things correct if they are ever forgotten.
-    - cron: "0 10 22 11 *" # Las Vegas, race ends 22 Nov 06:00Z
-    - cron: "0 22 29 11 *" # Qatar,     race ends 29 Nov 18:00Z
-    - cron: "0 19 6 12 *" # Abu Dhabi, race ends  6 Dec 15:00Z
+    # Sunday evening UTC post-race sync window (catches European & Middle East
+    # Grands Prix ~4 hours after the flag; late Americas races are caught by
+    # Monday's 06:17 UTC run above).
+    - cron: "17 20 * * 0"
 
   # So a sync can be forced from the Actions tab without waiting for a slot.
   workflow_dispatch:

@@ -10,9 +10,9 @@ const _geist = Geist({ subsets: ["latin"] })
 const _geistMono = Geist_Mono({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: "Grid Prophet - F1 2026 Prediction League",
+  title: "Grid Prophet - F1 2027 Prediction League",
   description:
-    "Predict F1 2026 race results, pole positions, and the World Drivers' Championship with your friends.",
+    "Predict F1 2027 race results, pole positions, and the World Drivers' & Constructors' Championships with your friends.",
   // No `icons` block on purpose: it would override the App Router file
   // convention. app/icon.svg and app/apple-icon.png are picked up and
   // fingerprinted automatically. This previously pointed at /favicon.png,

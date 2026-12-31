@@ -7,8 +7,7 @@ import {
   fetchSeasonCalendar,
   resolveCalendarEntry,
 } from "@/lib/f1-api"
-
-const SEASON = 2026
+import { ACTIVE_SEASON } from "@/lib/seasons"
 
 export async function POST(request: Request) {
   const session = await getSession()
@@ -28,7 +27,7 @@ export async function POST(request: Request) {
   // a different race's results when the upstream calendar shifted.
   const { data: race } = await supabase
     .from("races")
-    .select("id, race_name, race_date")
+    .select("id, season, race_name, race_date")
     .eq("id", raceId)
     .single()
 
@@ -36,7 +35,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Race not found", raceId }, { status: 404 })
   }
 
-  const calendar = await fetchSeasonCalendar(SEASON)
+  const raceSeason = race.season ?? ACTIVE_SEASON
+  const calendar = await fetchSeasonCalendar(raceSeason)
   if (!calendar.ok) {
     return NextResponse.json(
       { error: `Could not load upstream season calendar: ${calendar.detail}` },
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
   await supabase.from("player_scores").delete().eq("race_id", raceId)
 
   // Re-score all predictions
-  await scoreAllPredictions(supabase, raceId)
+  await scoreAllPredictions(supabase, raceId, raceSeason)
 
   // Mark as results fetched (in case it wasn't)
   await supabase.from("races").update({ results_fetched: true }).eq("id", raceId)
@@ -122,7 +122,8 @@ function createDriverMap(
 
 async function scoreAllPredictions(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  raceId: string
+  raceId: string,
+  season: number
 ) {
   // Get all race results
   const { data: results } = await supabase
@@ -170,6 +171,7 @@ async function scoreAllPredictions(
       {
         player_id: pred.player_id,
         race_id: raceId,
+        season,
         score_type: "race",
         points: raceScore.total,
         breakdown: raceScore,
@@ -182,6 +184,7 @@ async function scoreAllPredictions(
       {
         player_id: pred.player_id,
         race_id: raceId,
+        season,
         score_type: "pole",
         points: poleScore,
         breakdown: { correct: poleScore > 0, predicted: pred.pole_prediction, actual: pole },

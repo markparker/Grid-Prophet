@@ -6,15 +6,23 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { ArrowLeft, Users, UserCheck, Clock, Flag } from "lucide-react"
 import { ReprocessButton } from "@/components/admin/reprocess-button"
+import { SeasonSelector } from "@/components/season-selector"
+import { parseSeason } from "@/lib/seasons"
 
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ season?: string }>
+}) {
   const session = await getSession()
   if (!session) redirect("/")
   if (!session.isAdmin) redirect("/dashboard")
 
+  const params = await searchParams
+  const season = parseSeason(params.season)
   const supabase = await createClient()
 
-  // Fetch all users with their leagues and all races
+  // Fetch all users with their leagues and races for the selected season
   const [{ data: users }, { data: races }] = await Promise.all([
     supabase
       .from("players")
@@ -23,7 +31,8 @@ export default async function AdminPage() {
     supabase
       .from("races")
       .select("id, round, race_name, country, race_date, results_fetched")
-      .order("round", { ascending: true }),
+      .eq("season", season)
+      .order("race_date", { ascending: true }),
   ])
 
   const stats = {
@@ -101,11 +110,12 @@ export default async function AdminPage() {
 
       {/* Race Management */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
           <CardTitle className="flex items-center gap-2">
             <Flag className="h-5 w-5" />
-            Race Management
+            Race Management ({season})
           </CardTitle>
+          <SeasonSelector currentSeason={season} />
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground mb-4">

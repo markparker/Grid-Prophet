@@ -13,8 +13,9 @@ import {
   scoreRacePrediction,
   scorePolePrediction,
 } from "@/lib/scoring"
+import { ACTIVE_SEASON } from "@/lib/seasons"
 
-const SEASON = 2026
+const SEASON = ACTIVE_SEASON
 
 /** Short human-readable explanation of why an upstream fetch produced no usable data. */
 function describeFailure(outcome: Extract<F1Fetch<unknown>, { ok: false }>): string {
@@ -184,6 +185,7 @@ async function repairSchedule(
   const { data: races } = await supabase
     .from("races")
     .select("id, round, race_name, race_date, qualifying_date, status")
+    .eq("season", SEASON)
 
   const repairs: ScheduleRepair[] = []
   const toleranceMs = QUALIFYING_DRIFT_TOLERANCE_MINUTES * 60_000
@@ -289,6 +291,8 @@ async function ensureDriversExist(
       number: d.driverNumber,
       team_id: resolveTeamId(d.teamName),
       team_name: d.teamName ?? "Unknown",
+      headshot_url: d.headshotUrl,
+      seasons: [SEASON],
     }
 
     const { error } = await supabase.from("drivers").insert(row)
@@ -313,12 +317,14 @@ export async function GET() {
     supabase
       .from("races")
       .select("*")
+      .eq("season", SEASON)
       .lte("race_date", today)
       .eq("results_fetched", false)
       .order("round", { ascending: true }),
     supabase
       .from("races")
       .select("round, race_name, race_date, status, qualifying_date")
+      .eq("season", SEASON)
       .order("race_date", { ascending: true }),
   ])
 
@@ -401,6 +407,7 @@ export async function POST() {
   const { data: pendingRaces } = await supabase
     .from("races")
     .select("*")
+    .eq("season", SEASON)
     .lte("race_date", today)
     .eq("results_fetched", false)
     .neq("status", "canceled")
@@ -625,6 +632,7 @@ async function scoreAllPredictions(
       {
         player_id: pred.player_id,
         race_id: raceId,
+        season: SEASON,
         score_type: "race",
         points: raceScore.total,
         breakdown: raceScore,
@@ -637,6 +645,7 @@ async function scoreAllPredictions(
       {
         player_id: pred.player_id,
         race_id: raceId,
+        season: SEASON,
         score_type: "pole",
         points: poleScore,
         breakdown: { correct: poleScore > 0, predicted: pred.pole_prediction, actual: pole },

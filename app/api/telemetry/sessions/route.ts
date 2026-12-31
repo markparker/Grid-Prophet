@@ -1,27 +1,43 @@
-import { NextResponse } from "next/server"
+import { NextRequest, NextResponse } from "next/server"
 import { getSession } from "@/lib/session"
 import { fetchSessions } from "@/lib/openf1"
 import { cacheGet, cacheSet } from "@/lib/openf1-cache"
 
-// Use current year for OpenF1 data (they only have data up to current date)
-const CURRENT_YEAR = new Date().getFullYear()
-const CACHE_KEY = `openf1:sessions:${CURRENT_YEAR}:Race`
-
-export async function GET() {
+export async function GET(request: NextRequest) {
   const session = await getSession()
   if (!session) {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
   }
 
-  // Check cache — session mappings are cached permanently
-  const cached = cacheGet<typeof result>(CACHE_KEY)
-  if (cached) {
-    return NextResponse.json({ sessions: cached })
+  const { searchParams } = new URL(request.url)
+  const requestedYear = Number.parseInt(searchParams.get("year") || "", 10)
+  const currentYear = new Date().getFullYear()
+  const targetYear = Number.isFinite(requestedYear) ? requestedYear : currentYear
+
+  const cacheKey = `openf1:sessions:${targetYear}:Race`
+  const cached = cacheGet<Array<{
+    session_key: number
+    country_name: string
+    circuit_short_name: string
+    location: string
+    date_start: string
+    date_end: string
+  }>>(cacheKey)
+  if (cached && cached.length > 0) {
+    return NextResponse.json({ sessions: cached, year: targetYear })
   }
 
-  const sessions = await fetchSessions(CURRENT_YEAR, "Race")
+  let yearUsed = targetYear
+  let sessions = await fetchSessions(targetYear, "Race")
+
+  // During pre-season (e.g. Jan–Feb 2027), fall back to previous year's completed sessions
+  if ((!sessions || sessions.length === 0) && !Number.isFinite(requestedYear)) {
+    yearUsed = targetYear - 1
+    sessions = await fetchSessions(yearUsed, "Race")
+  }
+
   if (!sessions || sessions.length === 0) {
-    return NextResponse.json({ sessions: [] })
+    return NextResponse.json({ sessions: [], year: yearUsed })
   }
 
   const result = sessions.map((s) => ({
@@ -33,8 +49,8 @@ export async function GET() {
     date_end: s.date_end,
   }))
 
-  // Cache permanently (null TTL = no expiry)
-  cacheSet(CACHE_KEY, result, null)
+  // Only cache permanently when the season has finished or already has sessions
+  cacheSet(`openf1:sessions:${yearUsed}:Race`, result, yearUsed < currentYear ? null : 60 * 60 * 1000)
 
-  return NextResponse.json({ sessions: result })
+  return NextResponse.json({ sessions: result, year: yearUsed })
 }

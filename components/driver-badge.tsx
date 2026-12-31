@@ -1,4 +1,4 @@
-// Team colours and names for 2026 F1 season
+// Team colours and names for Formula 1 constructors
 export const TEAM_META: Record<string, { color: string; shortName: string }> = {
   red_bull:      { color: "#3671C6", shortName: "Red Bull" },
   ferrari:       { color: "#E8002D", shortName: "Ferrari" },

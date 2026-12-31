@@ -2,6 +2,7 @@ import Link from "next/link"
 import { Card, CardContent } from "@/components/ui/card"
 import { CheckCircle2, Lock, Circle, Trophy, X } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { ACTIVE_SEASON, withSeasonHref, type Season } from "@/lib/seasons"
 
 interface RaceCardProps {
   race: {
@@ -15,6 +16,7 @@ interface RaceCardProps {
   }
   status: "upcoming" | "locked" | "completed" | "results" | "canceled"
   hasPrediction: boolean
+  season?: Season
 }
 
 const statusConfig = {
@@ -50,14 +52,17 @@ const statusConfig = {
   },
 }
 
-export function RaceCard({ race, status, hasPrediction }: RaceCardProps) {
+export function RaceCard({ race, status, hasPrediction, season = ACTIVE_SEASON }: RaceCardProps) {
   const config = statusConfig[status]
   const Icon = config.icon
   const raceDate = new Date(race.race_date)
   const isDisabled = status === "canceled"
 
   return (
-    <Link href={isDisabled ? "#" : `/races/${race.round}`} className={isDisabled ? "cursor-not-allowed" : ""}>
+    <Link
+      href={isDisabled ? "#" : withSeasonHref(`/races/${race.round}`, season)}
+      className={isDisabled ? "cursor-not-allowed" : ""}
+    >
       <Card className={cn(
         "group transition-colors",
         isDisabled ? "opacity-60" : "hover:border-primary/30 hover:bg-card/80"

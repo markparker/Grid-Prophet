@@ -24,7 +24,7 @@ import { Shield } from "lucide-react"
 const links = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/races", label: "Races", icon: Flag },
-  { href: "/wdc", label: "WDC", icon: Trophy },
+  { href: "/wdc", label: "Championships", icon: Trophy },
   { href: "/leaderboard", label: "Leaderboard", icon: Medal },
   { href: "/telemetry", label: "Telemetry", icon: Gauge },
   { href: "/how-it-works", label: "How it works", icon: HelpCircle },

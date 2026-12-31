@@ -11,17 +11,30 @@ import { InviteCodeDisplay } from "@/components/invite-code-display"
 import { SyncButton } from "@/components/sync-button"
 import { DashboardLastRace } from "@/components/dashboard-last-race"
 import { DashboardSeasonStats } from "@/components/dashboard-season-stats"
+import { SeasonSelector } from "@/components/season-selector"
+import { HistoricalBanner } from "@/components/historical-banner"
+import {
+  ACTIVE_SEASON,
+  SEASON_CONFIG,
+  parseSeason,
+  withSeasonHref,
+} from "@/lib/seasons"
 
-const TOTAL_RACES = 24
-
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ season?: string }>
+}) {
   const session = await getSession()
   if (!session) redirect("/")
 
+  const params = await searchParams
+  const season = parseSeason(params.season)
+  const seasonMeta = SEASON_CONFIG[season]
   const supabase = await createClient()
   const today = new Date().toISOString().split("T")[0]
 
-  // Fetch all data in parallel - including predictions
+  // Fetch all season-scoped data in parallel
   const [
     { data: nextRace },
     { data: lastRace },
@@ -29,32 +42,38 @@ export default async function DashboardPage() {
     { data: scores },
     { data: group },
     { data: myScores },
-    { count: completedRaces },
+    { data: seasonRaces },
     { data: wdcPred },
+    { data: wccPred },
     { data: myPredictions },
   ] = await Promise.all([
     supabase
       .from("races")
       .select("*")
+      .eq("season", season)
       .gte("race_date", today)
       .neq("status", "canceled")
       .order("race_date", { ascending: true })
       .limit(1)
-      .single(),
+      .maybeSingle(),
     supabase
       .from("races")
       .select("*")
+      .eq("season", season)
       .lt("race_date", today)
       .eq("results_fetched", true)
       .neq("status", "canceled")
       .order("race_date", { ascending: false })
       .limit(1)
-      .single(),
+      .maybeSingle(),
     supabase
       .from("players")
       .select("id, name")
       .eq("group_id", session.groupId),
-    supabase.from("player_scores").select("*"),
+    supabase
+      .from("player_scores")
+      .select("*")
+      .eq("season", season),
     supabase
       .from("groups")
       .select("invite_code")
@@ -63,28 +82,43 @@ export default async function DashboardPage() {
     supabase
       .from("player_scores")
       .select("*")
-      .eq("player_id", session.playerId),
+      .eq("player_id", session.playerId)
+      .eq("season", season),
     supabase
       .from("races")
-      .select("id", { count: "exact", head: true })
-      .eq("results_fetched", true),
+      .select("id, status, results_fetched")
+      .eq("season", season),
     supabase
       .from("wdc_predictions")
       .select("id")
       .eq("player_id", session.playerId)
-      .single(),
+      .eq("season", season)
+      .maybeSingle(),
+    supabase
+      .from("wcc_predictions")
+      .select("id")
+      .eq("player_id", session.playerId)
+      .eq("season", season)
+      .maybeSingle(),
     supabase
       .from("race_predictions")
       .select("race_id")
       .eq("player_id", session.playerId),
   ])
 
-  // Check if player has prediction for next race (from already-fetched data)
-  const hasPrediction = nextRace 
+  const hasPrediction = nextRace
     ? (myPredictions || []).some((p: { race_id: string }) => p.race_id === nextRace.id)
     : false
 
-  // Build leaderboard
+  const totalRaces =
+    (seasonRaces || []).filter((r) => r.status !== "canceled").length ||
+    seasonMeta.totalRaces
+  const completed = (seasonRaces || []).filter(
+    (r) => r.results_fetched && r.status !== "canceled"
+  ).length
+  const progressPercent = totalRaces > 0 ? (completed / totalRaces) * 100 : 0
+
+  // Build league leaderboard for selected season
   const leaderboard = (players || [])
     .map((player) => {
       const playerScores = (scores || []).filter(
@@ -98,7 +132,6 @@ export default async function DashboardPage() {
     })
     .sort((a, b) => b.total - a.total)
 
-  // Compute rank for current player
   const myRank = leaderboard.findIndex((p) => p.isMe) + 1
 
   // Find my scores for last race (combining race + pole scores)
@@ -108,17 +141,17 @@ export default async function DashboardPage() {
       (s) => (s as { race_id?: string }).race_id === lastRace.id
     )
     if (raceScores.length === 0) return null
-    
+
     const raceScore = raceScores.find((s) => (s as { score_type?: string }).score_type === "race")
     const poleScore = raceScores.find((s) => (s as { score_type?: string }).score_type === "pole")
-    
+
     const raceBreakdown = (raceScore as { breakdown?: { exact?: number; close?: number; total?: number } })?.breakdown
     const poleBreakdown = (poleScore as { breakdown?: { correct?: boolean } })?.breakdown
-    
-    const totalPoints = 
-      ((raceScore as { points?: number })?.points || 0) + 
+
+    const totalPoints =
+      ((raceScore as { points?: number })?.points || 0) +
       ((poleScore as { points?: number })?.points || 0)
-    
+
     return {
       points: totalPoints,
       breakdown: {
@@ -130,9 +163,6 @@ export default async function DashboardPage() {
     }
   })()
 
-  const completed = completedRaces || 0
-  const progressPercent = (completed / TOTAL_RACES) * 100
-
   const rankBadgeColor = (index: number) => {
     if (index === 0) return "bg-yellow-500/20 text-yellow-500"
     if (index === 1) return "bg-gray-400/20 text-gray-400"
@@ -143,16 +173,25 @@ export default async function DashboardPage() {
   return (
     <div className="flex flex-col gap-8">
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
           <p className="text-sm text-muted-foreground">
-            Season 2026 &middot; {completed}/{TOTAL_RACES} races
+            Season {season} &middot; {completed}/{totalRaces} races
           </p>
           <Progress value={progressPercent} className="h-1.5 w-48" />
         </div>
-        <SyncButton />
+        <div className="flex flex-wrap items-center gap-2">
+          <SeasonSelector currentSeason={season} />
+          {season === ACTIVE_SEASON && <SyncButton />}
+        </div>
       </div>
+
+      <HistoricalBanner
+        season={season}
+        returnPath="/dashboard"
+        leagueName={session.groupName}
+      />
 
       {/* Next Race Hero */}
       {nextRace && (
@@ -185,7 +224,7 @@ export default async function DashboardPage() {
                   targetDate={nextRace.qualifying_date || nextRace.race_date}
                   label="Predictions lock in"
                 />
-                <Link href={`/races/${nextRace.round}`}>
+                <Link href={withSeasonHref(`/races/${nextRace.round}`, season)}>
                   <Button size="sm" className="gap-1.5">
                     {hasPrediction ? "View Prediction" : "Make Prediction"}
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -203,6 +242,7 @@ export default async function DashboardPage() {
           <DashboardLastRace
             lastRace={lastRace}
             myLastRaceScores={myLastRaceScores}
+            season={season}
           />
         ) : (
           <Card className="border-border/30 bg-card/50">
@@ -212,45 +252,52 @@ export default async function DashboardPage() {
                 Last Race
               </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="flex flex-col gap-3">
               <p className="text-sm text-muted-foreground">
-                No races completed yet. Results will appear here after the first race.
+                No {season} races completed yet. Results will appear here after the first race.
               </p>
+              {season === ACTIVE_SEASON && (
+                <Link href="/dashboard?season=2026" className="w-fit">
+                  <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+                    Browse 2026 Season Archive
+                    <ArrowRight className="h-3 w-3" />
+                  </Button>
+                </Link>
+              )}
             </CardContent>
           </Card>
         )}
 
-      <DashboardSeasonStats
-        myScores={(() => {
-          // Group scores by race_id and combine race + pole scores
-          type ScoreRecord = { race_id?: string; score_type?: string; points?: number; breakdown?: Record<string, unknown> }
-          const scoresByRace = new Map<string, { race?: ScoreRecord; pole?: ScoreRecord }>()
-          for (const s of (myScores || []) as ScoreRecord[]) {
-            const raceId = s.race_id
-            const scoreType = s.score_type
-            if (!raceId) continue
-            if (!scoresByRace.has(raceId)) scoresByRace.set(raceId, {})
-            const entry = scoresByRace.get(raceId)!
-            if (scoreType === "race") entry.race = s
-            if (scoreType === "pole") entry.pole = s
-          }
-          return Array.from(scoresByRace.values()).map(({ race, pole }) => {
-            const raceBreakdown = race?.breakdown as { exact?: number; close?: number; total?: number } | undefined
-            const poleBreakdown = pole?.breakdown as { correct?: boolean } | undefined
-            return {
-              points: (race?.points || 0) + (pole?.points || 0),
-              breakdown: {
-                exact: raceBreakdown?.exact ?? 0,
-                close: raceBreakdown?.close ?? 0,
-                total: raceBreakdown?.total ?? 0,
-                pole_correct: poleBreakdown?.correct === true,
-              }
+        <DashboardSeasonStats
+          myScores={(() => {
+            type ScoreRecord = { race_id?: string; score_type?: string; points?: number; breakdown?: Record<string, unknown> }
+            const scoresByRace = new Map<string, { race?: ScoreRecord; pole?: ScoreRecord }>()
+            for (const s of (myScores || []) as ScoreRecord[]) {
+              const raceId = s.race_id
+              const scoreType = s.score_type
+              if (!raceId) continue
+              if (!scoresByRace.has(raceId)) scoresByRace.set(raceId, {})
+              const entry = scoresByRace.get(raceId)!
+              if (scoreType === "race") entry.race = s
+              if (scoreType === "pole") entry.pole = s
             }
-          })
-        })()}
-        rank={myRank || leaderboard.length}
-        completedRaces={completed}
-      />
+            return Array.from(scoresByRace.values()).map(({ race, pole }) => {
+              const raceBreakdown = race?.breakdown as { exact?: number; close?: number; total?: number } | undefined
+              const poleBreakdown = pole?.breakdown as { correct?: boolean } | undefined
+              return {
+                points: (race?.points || 0) + (pole?.points || 0),
+                breakdown: {
+                  exact: raceBreakdown?.exact ?? 0,
+                  close: raceBreakdown?.close ?? 0,
+                  total: raceBreakdown?.total ?? 0,
+                  pole_correct: poleBreakdown?.correct === true,
+                },
+              }
+            })
+          })()}
+          rank={myRank || leaderboard.length}
+          completedRaces={completed}
+        />
       </div>
 
       {/* 3-col: Standings, Quick Actions, Your League */}
@@ -260,7 +307,7 @@ export default async function DashboardPage() {
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <Trophy className="h-4 w-4 text-primary" />
-              Standings
+              {season} Standings
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -299,9 +346,9 @@ export default async function DashboardPage() {
                     </span>
                   </div>
                 ))}
-                <Link href="/leaderboard">
+                <Link href={withSeasonHref("/leaderboard", season)}>
                   <Button variant="ghost" size="sm" className="mt-1 w-full gap-1 text-xs">
-                    Full Leaderboard
+                    Full {season} Leaderboard
                     <ArrowRight className="h-3 w-3" />
                   </Button>
                 </Link>
@@ -319,28 +366,32 @@ export default async function DashboardPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
-            <Link href="/races">
+            <Link href={withSeasonHref("/races", season)}>
               <Button
                 variant="secondary"
                 size="sm"
                 className="w-full justify-start gap-2"
               >
                 <Flag className="h-3.5 w-3.5" />
-                View All Races
+                View All {season} Races
               </Button>
             </Link>
-            <Link href="/wdc">
+            <Link href={withSeasonHref("/wdc", season)}>
               <Button
                 variant="secondary"
                 size="sm"
                 className="w-full justify-start gap-2"
               >
                 <Trophy className="h-3.5 w-3.5" />
-                {wdcPred ? "Update" : "Make"} WDC Prediction
+                {seasonMeta.isHistorical
+                  ? `${season} WDC & WCC Archive`
+                  : wdcPred && wccPred
+                  ? "Update WDC & WCC Predictions"
+                  : "Make WDC & WCC Predictions"}
               </Button>
             </Link>
             {lastRace && (
-              <Link href={`/races/${lastRace.round}`}>
+              <Link href={withSeasonHref(`/races/${lastRace.round}`, season)}>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -377,7 +428,6 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
       </div>
-
     </div>
   )
 }
